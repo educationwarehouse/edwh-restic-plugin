@@ -2,6 +2,14 @@
 
 <!--next-version-placeholder-->
 
+## v1.0.1 (2026-12-18)
+
+### Fix
+* **notify:** correct operation context manager return type
+
+### Build
+* **python:** support Python 3.15
+
 ## v1.0.0 (2026-08-13)
 
 ### Feature
