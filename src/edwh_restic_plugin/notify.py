@@ -361,7 +361,7 @@ class Operation:
         self.emitter = Emitter(event_class, None, connection_choice or "default", self.fields, dispatcher)
 
     @contextlib.contextmanager
-    def run(self) -> t.Iterator["Repository"]:
+    def run(self) -> t.Generator["Repository", None, None]:
         started = time.monotonic()
 
         def elapsed() -> float:
