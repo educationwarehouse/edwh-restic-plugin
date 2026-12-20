@@ -2,6 +2,11 @@
 
 <!--next-version-placeholder-->
 
+## v1.1.0 (2026-12-20)
+
+### Feature
+* **snapshots:** add JSON output with backup messages
+
 ## v1.0.1 (2026-12-18)
 
 ### Fix
