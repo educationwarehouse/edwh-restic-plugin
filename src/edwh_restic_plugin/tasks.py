@@ -79,7 +79,7 @@ def cli_repo(
         _options = ", ".join(list(options))
         raise ValueError(f"Invalid connection type {connection_choice}. Please use one of {_options}!")
 
-    print("Use connection: ", connection_lowercase)
+    print("Using connection", connection_lowercase, file=sys.stderr)
     repo = repoclass()
     if require_restic:
         repo._require_restic()
@@ -295,7 +295,14 @@ def restore(c, connection_choice: str | None = None, snapshot: str = "latest", t
 
 @task(iterable=["tag"], aliases=["list"])
 @exits_on_restic_error
-def snapshots(c, connection_choice: str | None = None, tag: list[str] | None = None, n: int = 1, verbose: bool = False):
+def snapshots(
+    c,
+    connection_choice: str | None = None,
+    tag: list[str] | None = None,
+    n: int = 1,
+    verbose: bool = False,
+    json: bool = False,
+):
     """
     With this you can see per repo which repo is made when and where, \
         the repo-id can be used at inv restore as an option
@@ -305,13 +312,23 @@ def snapshots(c, connection_choice: str | None = None, tag: list[str] | None = N
     :param tag: files, stream ect
     :param n: amount of snapshot to view, default=1(latest)
     :param verbose: show which commands are being executed?
+    :param json: print snapshots as JSON for other programs, newest first and with backup messages
     :return: None
     """
     # if tags is None set tag to default tags
     if tag is None:
         tag = ["files", "stream"]
 
-    cli_repo(connection_choice).snapshot(c, tags=tag, n=n, verbose=verbose)
+    repo = cli_repo(connection_choice)
+    if json:
+        _print_json(repo.snapshot_data(c, tags=tag, n=n, verbose=verbose))
+    else:
+        repo.snapshot(c, tags=tag, n=n, verbose=verbose)
+
+
+def _print_json(data: t.Any) -> None:
+    """Write JSON to stdout for other programs to read."""
+    print(json.dumps(data, indent=2))
 
 
 def interactive(conn: Repository):

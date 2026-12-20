@@ -1,6 +1,19 @@
 from typing import Optional, TypedDict
 
 
+class SnapshotInfo(TypedDict):
+    """Fields for each snapshot in the `restic.snapshots --json` output."""
+
+    id: str
+    short_id: str
+    time: str
+    hostname: str
+    paths: list[str]
+    tags: list[str]
+    # Message stored by `restic.backup --message`, if present.
+    message: Optional[str]
+
+
 class State(TypedDict):
     Status: str
     Running: bool

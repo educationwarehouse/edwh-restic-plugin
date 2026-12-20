@@ -2,6 +2,7 @@ import abc
 import contextlib
 import datetime
 import io
+import json
 import os
 import re
 import sys
@@ -20,6 +21,7 @@ from ..exceptions import NoScriptsFound, ResticScriptError, ScriptFailure, Unsup
 from ..forget import ResticForgetPolicy
 from ..helpers import _require_restic, camel_to_snake, fix_tags
 from ..registry import Registration, Registry
+from ..restictypes import SnapshotInfo
 
 if t.TYPE_CHECKING:
     from restic_reaper import WipeOutcome
@@ -158,12 +160,12 @@ class Repository(abc.ABC, metaclass=SortableMeta):
     def __init__(self, env_path: Path = DOTENV) -> None:
         super().__init__()
         env_path.touch(exist_ok=True)
-        print("start repo init", self.__class__.__name__)
+        print("Initializing repository", self.__class__.__name__, file=sys.stderr)
         self._env_path = env_path
         self.env_config = env = read_dotenv(env_path)
         os.environ |= env
         self._restichostname = env.get("RESTICHOSTNAME")  # or None if it is not there
-        print("end repo init", self)
+        print("Initialized repository", self, file=sys.stderr)
 
     def check_env(
         self,
@@ -455,6 +457,69 @@ class Repository(abc.ABC, metaclass=SortableMeta):
                 print("---\n", file=sys.stderr)
 
         print(stdout)
+
+    def snapshot_data(
+        self, c: Context, tags: list[str] | None = None, n: int = 2, verbose: bool = False
+    ) -> list[SnapshotInfo]:
+        """
+        Return the snapshots listed by `snapshot`, newest first, with their backup messages.
+
+        Each backup stores its message in a separate snapshot with the `message` tag and the short
+        IDs of the snapshots from that backup as tags.
+
+        Args:
+        - tags (list, optional): Include snapshots with any of these tags. Defaults to files and stream.
+        - n (int, optional): Limit the list to the newest n snapshots per host and path. Defaults to 2.
+        - verbose (bool): Print the restic commands to stderr.
+        """
+        if tags is None:
+            tags = ["files", "stream"]
+
+        self.prepare_env_for_restic(c)
+        tags_flag = "--tag " + " --tag ".join(tags) if tags else ""
+        snapshots = self._snapshots_json(c, f"--latest {n} {tags_flag}", verbose)
+
+        message_snapshot_for: dict[str, str] = {}  # Map backup snapshot short IDs to message snapshot IDs.
+        for message_snapshot in self._snapshots_json(c, "--tag message", verbose):
+            for tag in message_snapshot.get("tags") or []:
+                if tag != "message":
+                    message_snapshot_for[tag] = message_snapshot["id"]
+
+        messages: dict[str, str | None] = {}
+        listed: list[SnapshotInfo] = []
+        for snapshot in sorted(snapshots, key=lambda item: item["time"], reverse=True):
+            short_id = snapshot.get("short_id") or snapshot["id"][:8]
+            message_snapshot = message_snapshot_for.get(short_id)
+            if message_snapshot and message_snapshot not in messages:
+                messages[message_snapshot] = self._dump_message(c, message_snapshot, verbose)
+            listed.append(
+                {
+                    "id": snapshot["id"],
+                    "short_id": short_id,
+                    "time": snapshot["time"],
+                    "hostname": snapshot.get("hostname", ""),
+                    "paths": snapshot.get("paths") or [],
+                    "tags": snapshot.get("tags") or [],
+                    "message": messages.get(message_snapshot) if message_snapshot else None,
+                }
+            )
+        return listed
+
+    def _snapshots_json(self, c: Context, arguments: str, verbose: bool) -> list[dict[str, t.Any]]:
+        """Run `restic snapshots --json` with extra arguments and return the parsed list."""
+        command = f"restic {self.hostarg} -r {self.uri} snapshots --json {arguments}".strip()
+        if verbose:
+            print("$", command, file=sys.stderr)
+        result = c.run(command, hide=True)
+        return json.loads(result.stdout) if result and result.stdout.strip() else []
+
+    def _dump_message(self, c: Context, message_snapshot: str, verbose: bool) -> str | None:
+        """Read the backup message. Return None if the read fails."""
+        command = f"restic {self.hostarg} -r {self.uri} dump {message_snapshot} message"
+        if verbose:
+            print("$", command, file=sys.stderr)
+        result = c.run(command, hide=True, warn=True)
+        return result.stdout.strip() if result and result.ok else None
 
     def determine_forget_policy(self) -> t.Optional[ResticForgetPolicy]:
         for option in (

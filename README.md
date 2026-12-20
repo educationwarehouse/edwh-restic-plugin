@@ -163,6 +163,7 @@ List snapshots (with parsed message-snapshot annotations).
 ```console
 edwh restic.snapshots --connection-choice local
 edwh restic.snapshots --connection-choice local --tag files --tag stream -n 5
+edwh restic.snapshots --json -n 10
 ```
 
 Options:
@@ -171,6 +172,9 @@ Options:
 - `--tag` (repeatable)
 - `-n` / `--n`
 - `--verbose`
+- Use `--json` to print a JSON list for other programs, newest first. Each snapshot includes `id`,
+  `short_id`, `time`, `hostname`, `paths`, `tags` and `message` (the backup's `--message`, or `null`).
+  The list is the only output on stdout. Diagnostics go to stderr.
 
 Aliases: `restic.list`
 
